@@ -1,19 +1,18 @@
 import { MONTHS, WEEKDAYS, LAYOUTS, gridCells, monthEdges, monthGrid, dayIndex, marksForYear, parseICS, addDays, diffDays, weekday, todayISO, daysInYear, parse, uid } from './lib.js';
-import { fetchCountries, fetchHolidays, presetFor, USES, gistConnect, gistPull, gistPush } from './services.js';
+import { fetchCountries, fetchHolidays, presetFor, USES, FIREBASE_CONFIG, cloudWatchUser, cloudSignIn, cloudSignOut, cloudWatch, cloudPush } from './services.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ---------- State ----------
-// data syncs between devices; secrets (GitHub token) never leave this browser.
-const STORE = 'yiap-data', SECRETS = 'yiap-secrets';
+// data is cached in this browser and, when signed in, kept in Firestore.
+const STORE = 'yiap-data';
 const thisYear = Number(todayISO().slice(0, 4));
 const fresh = () => ({
   v: 1, updatedAt: 0, year: thisYear, layout: 'wall', tagline: 'Every day the same size.',
   categories: [], marks: [], country: '', setupDone: false,
 });
 let data = { ...fresh(), ...JSON.parse(localStorage.getItem(STORE) || '{}') };
-let secrets = JSON.parse(localStorage.getItem(SECRETS) || '{}');
 let brush = null; // category id being painted
 
 function save({ render: r = true, sync = true } = {}) {
@@ -22,7 +21,6 @@ function save({ render: r = true, sync = true } = {}) {
   if (r) render();
   if (sync) queuePush();
 }
-const saveSecrets = () => localStorage.setItem(SECRETS, JSON.stringify(secrets));
 const cat = id => data.categories.find(c => c.id === id);
 
 function toast(msg) {
@@ -406,13 +404,13 @@ $('importData').addEventListener('change', async e => {
     const d = JSON.parse(await f.text());
     if (!Array.isArray(d.categories) || !Array.isArray(d.marks)) throw new Error();
     if (!confirm('Replace everything on this calendar with the file?')) return;
-    data = { ...fresh(), ...d }; brush = null; save(); toast('Imported');
+    data = { ...fresh(), ...d, owner: data.owner }; brush = null; save(); toast('Imported');
   } catch { toast("That file isn't a Year in a page export."); }
   e.target.value = '';
 });
 $('eraseData').addEventListener('click', () => {
-  if (!confirm('Erase every category and landmark on this device? This can\'t be undone. Synced copies are overwritten too.')) return;
-  data = { ...fresh(), setupDone: true }; brush = null; save(); toast('Erased');
+  if (!confirm('Erase every category and landmark on this device? This can\'t be undone. If you\'re signed in, your account copy is erased too.')) return;
+  data = { ...fresh(), setupDone: true, owner: data.owner }; brush = null; save(); toast('Erased');
 });
 
 // ---------- Setup wizard ----------
@@ -464,54 +462,74 @@ $('wizApply').addEventListener('click', async () => {
   toast('Your calendar is set up. Click a category to paint days with it.');
 });
 
-// ---------- Sync ----------
-let pushTimer = null;
+// ---------- Cloud sync ----------
+let user = null, unwatch = null, pushTimer = null;
 function queuePush() {
-  if (!secrets.ghToken || !secrets.gistId) return;
+  if (!user) return;
   clearTimeout(pushTimer);
   pushTimer = setTimeout(pushNow, 1500);
 }
 async function pushNow() {
-  try { await gistPush(secrets.ghToken, secrets.gistId, data); syncMsg(`Synced at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`); }
-  catch (e) { syncMsg(e.message); }
+  if (!user) return;
+  try { await cloudPush(user.uid, data); syncMsg(`Saved to your account at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`); }
+  catch (e) { syncMsg(`Couldn't save to your account: ${e.message}`); }
 }
 // ponytail: last write wins by updatedAt; per-mark merge if two devices edit at once becomes a problem.
-async function pullNow() {
-  const remote = await gistPull(secrets.ghToken, secrets.gistId);
-  if (remote && remote.updatedAt > data.updatedAt) {
-    data = { ...fresh(), ...remote };
+function onRemote(remote) {
+  const take = () => {
+    data = { ...fresh(), ...remote }; brush = null;
     localStorage.setItem(STORE, JSON.stringify(data));
     render();
-    syncMsg('Updated from your other devices.');
-  } else if (!remote || remote.updatedAt < data.updatedAt) await pushNow();
-  else syncMsg('Up to date.');
+    if (data.setupDone && $('wizard').open) $('wizard').close();
+    syncMsg('Up to date with your account.');
+  };
+  // First sign-in on this browser: the local calendar wasn't made in this account.
+  if (data.owner !== user.uid) {
+    const keepLocal = data.categories.length && (!remote || confirm(
+      'Use the calendar saved in your account?\n\nCancel keeps the calendar in this browser and saves it to your account instead.') === false);
+    if (remote && !keepLocal) return take();
+    data.owner = user.uid; save({ sync: false }); return pushNow();
+  }
+  if (remote && remote.updatedAt > data.updatedAt) take();
+  else if (!remote || remote.updatedAt < data.updatedAt) pushNow();
 }
 function syncMsg(t) { $('syncStatus').textContent = t; }
-function syncUi() {
-  const on = !!(secrets.ghToken && secrets.gistId);
-  $('ghToken').value = secrets.ghToken || '';
-  $('syncConnect').hidden = on; $('syncNow').hidden = !on; $('syncOff').hidden = !on;
-  $('ghToken').disabled = on;
-  if (on && !$('syncStatus').textContent) syncMsg('Connected.');
+function accountUi() {
+  $('signIn').hidden = !!user; $('signOut').hidden = !user;
+  $('cloudNote').textContent = user
+    ? `Signed in as ${user.email}. Your calendar is saved to your account and shows up on every device you sign in on.`
+    : 'Sign in with Google to keep your calendar in the cloud and see it on every device. Without signing in, it stays in this browser only.';
 }
-$('syncConnect').addEventListener('click', async () => {
-  const token = $('ghToken').value.trim();
-  if (!token) { syncMsg('Paste a GitHub token first.'); return; }
-  syncMsg('Connecting…');
+async function startCloud() {
+  if (!FIREBASE_CONFIG) { $('cloudNote').textContent = 'Cloud sign-in isn\'t set up yet. Your calendar is saved in this browser.'; return; }
   try {
-    secrets.ghToken = token;
-    secrets.gistId = await gistConnect(token, data);
-    saveSecrets(); syncUi(); await pullNow();
-  } catch (e) { delete secrets.ghToken; syncMsg(e.message); }
+    await cloudWatchUser(async u => {
+      if (unwatch) { unwatch(); unwatch = null; }
+      user = u; accountUi();
+      if (u) unwatch = await cloudWatch(u.uid, onRemote, e => syncMsg(`Couldn't reach your account: ${e.message}`));
+    });
+  } catch { syncMsg('Couldn\'t load sign-in. Check your connection and reload.'); }
+}
+$('signIn').addEventListener('click', async () => {
+  syncMsg('Signing in…');
+  try { await cloudSignIn(); syncMsg(''); }
+  catch (e) {
+    syncMsg(e.code === 'auth/popup-closed-by-user' ? '' :
+      e.code === 'auth/popup-blocked' ? 'Your browser blocked the sign-in window. Allow pop-ups for this site and try again.' :
+      `Sign-in didn't work (${e.code || e.message}). On iPhone, open the site in Safari rather than from the home screen.`);
+  }
 });
-$('syncNow').addEventListener('click', () => pullNow().catch(e => syncMsg(e.message)));
-$('syncOff').addEventListener('click', () => { delete secrets.ghToken; delete secrets.gistId; saveSecrets(); syncMsg('Disconnected. Your data stays on this device and in the gist.'); syncUi(); });
-window.addEventListener('focus', () => { if (secrets.gistId) pullNow().catch(() => {}); });
+$('signOut').addEventListener('click', async () => {
+  clearTimeout(pushTimer); await pushNow();
+  await cloudSignOut();
+  // Signed out = this browser forgets the calendar; it's safe in the account.
+  data = fresh(); brush = null; localStorage.removeItem(STORE); render();
+  syncMsg('Signed out. Your calendar is saved in your account.');
+});
 
 // ---------- Start ----------
 render();
-syncUi();
+startCloud();
 loadCountries();
-if (secrets.gistId) pullNow().catch(e => syncMsg(e.message));
 ensureHolidays();
 if (!data.setupDone) openWizard();

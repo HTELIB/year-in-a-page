@@ -65,35 +65,53 @@ export function presetFor({ uses, about, year }) {
   return { tagline: p.tagline, layout: p.layout, categories: categories.slice(0, 10), marks, tips };
 }
 
-// ---------- GitHub Gist sync ----------
-const GH = 'https://api.github.com';
-export const GIST_FILE = 'year-in-a-page.json';
-const gh = (token, path, opts = {}) => fetch(GH + path, {
-  ...opts,
-  headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
-}).then(async r => {
-  if (r.status === 401) throw new Error('GitHub rejected the token. Make a new one with the "gist" permission.');
-  if (!r.ok) throw new Error(`GitHub error ${r.status}`);
-  return r.json();
-});
+// ---------- Cloud sync: Firebase (Google sign-in + Firestore) ----------
+// Paste the web app config from the Firebase console here. It is not a secret:
+// the Firestore rules (firestore.rules) are what keep each person's data private.
+export const FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyBizhabSWhkyBmw2s8hYdmYorxjiBna6Sg',
+  authDomain: 'year-in-a-page.firebaseapp.com',
+  projectId: 'year-in-a-page',
+  storageBucket: 'year-in-a-page.firebasestorage.app',
+  messagingSenderId: '154456715274',
+  appId: '1:154456715274:web:c8cef51c9f6081b06faff3',
+};
 
-// Find the existing sync gist, or create a private one.
-export async function gistConnect(token, data) {
-  for (let page = 1; page <= 5; page++) {
-    const list = await gh(token, `/gists?per_page=100&page=${page}`);
-    const hit = list.find(g => g.files[GIST_FILE]);
-    if (hit) return hit.id;
-    if (list.length < 100) break;
-  }
-  const g = await gh(token, '/gists', { method: 'POST', body: JSON.stringify({ description: 'Year in a page data', public: false, files: { [GIST_FILE]: { content: JSON.stringify(data) } } }) });
-  return g.id;
+const SDK = 'https://www.gstatic.com/firebasejs/13.4.0';
+let fb = null; // loaded only when a config is set, so the app works without it
+async function firebase() {
+  if (fb) return fb;
+  const [{ initializeApp }, auth, store] = await Promise.all([
+    import(`${SDK}/firebase-app.js`), import(`${SDK}/firebase-auth.js`), import(`${SDK}/firebase-firestore.js`),
+  ]);
+  const app = initializeApp(FIREBASE_CONFIG);
+  return fb = { auth, store, a: auth.getAuth(app), db: store.getFirestore(app) };
 }
-export async function gistPull(token, id) {
-  const g = await gh(token, `/gists/${id}`);
-  const f = g.files[GIST_FILE];
-  if (!f) return null;
-  const text = f.truncated ? await fetch(f.raw_url).then(r => r.text()) : f.content;
-  return JSON.parse(text);
+
+// Calls onUser(user | null) now and on every sign-in / sign-out.
+export async function cloudWatchUser(onUser) {
+  const { auth, a } = await firebase();
+  auth.onAuthStateChanged(a, onUser);
 }
-export const gistPush = (token, id, data) =>
-  gh(token, `/gists/${id}`, { method: 'PATCH', body: JSON.stringify({ files: { [GIST_FILE]: { content: JSON.stringify(data) } } }) });
+export async function cloudSignIn() {
+  const { auth, a } = await firebase();
+  // Popup, not redirect: redirects break in Safari when the site isn't on firebaseapp.com.
+  await auth.signInWithPopup(a, new auth.GoogleAuthProvider());
+}
+export async function cloudSignOut() {
+  const { auth, a } = await firebase();
+  await auth.signOut(a);
+}
+// Live copy of users/{uid}: onData(remoteData | null) on load and whenever another device saves.
+export async function cloudWatch(uid, onData, onError) {
+  const { store, db } = await firebase();
+  return store.onSnapshot(store.doc(db, 'users', uid), snap => {
+    if (snap.metadata.hasPendingWrites) return; // our own save echoing back
+    onData(snap.exists() ? JSON.parse(snap.data().json) : null);
+  }, onError);
+}
+// Stored as a JSON string: Firestore rejects undefined values and nested arrays.
+export async function cloudPush(uid, data) {
+  const { store, db } = await firebase();
+  await store.setDoc(store.doc(db, 'users', uid), { json: JSON.stringify(data), updatedAt: data.updatedAt });
+}

@@ -77,15 +77,11 @@
   </section>
 
   <section>
-    <h3>Sync between devices</h3>
-    <p class="note">Your calendar is saved in this browser. To use it on your iPhone and other Macs, sync it through a private GitHub Gist. Make a token at <a href="https://github.com/settings/tokens/new?scopes=gist&description=Year%20in%20a%20page" target="_blank" rel="noopener">github.com</a> with only the "gist" permission, then paste it here on each device.</p>
-    <label class="field">GitHub token
-      <input type="password" id="ghToken" autocomplete="off" placeholder="ghp_…">
-    </label>
+    <h3>Your account</h3>
+    <p class="note" id="cloudNote">Sign in with Google to keep your calendar in the cloud and see it on every device. Without signing in, it stays in this browser only.</p>
     <div class="row">
-      <button class="btn ink" id="syncConnect">Connect</button>
-      <button class="btn ink" id="syncNow" hidden>Sync now</button>
-      <button class="btn ink" id="syncOff" hidden>Disconnect</button>
+      <button class="btn ink" id="signIn" hidden>Sign in with Google</button>
+      <button class="btn ink" id="signOut" hidden>Sign out</button>
     </div>
     <p class="note" id="syncStatus" aria-live="polite"></p>
   </section>

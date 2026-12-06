@@ -25,11 +25,11 @@ Push this folder to a repo, then in the repo's Settings › Pages pick "Deploy f
 | `index.html`, `style.css` | Page and look |
 | `app.js` | Calendar, painting, dialogs, setup wizard, sync |
 | `lib.js` | Date maths, layouts, .ics reader, notes reader for smart presets (no browser code) |
-| `services.js` | Public holidays, smart presets, GitHub Gist sync |
+| `services.js` | Public holidays, smart presets, Firebase sign-in and cloud sync |
 
 ## Services it talks to
 
 - Public holidays: [Nager.Date](https://date.nager.at), free, no key.
-- Sync: a private GitHub Gist, using a token with only the `gist` permission.
+- Sync: sign in with Google (Firebase Auth); each person's calendar is one Firestore document, `users/{uid}`, readable only by them (`firestore.rules`). The Firebase web config in `services.js` is public by design.
 
-Your data and token stay in your browser's storage. Nothing is stored in the repo.
+Signed out, your data stays in your browser's storage. Signed in, it's also in your Firebase account. Nothing is stored in the repo.
