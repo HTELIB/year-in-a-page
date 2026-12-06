@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Year in a page</title>
+<meta name="theme-color" content="#C9372C">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav class="bar" aria-label="Calendar controls">
+  <div class="year-step">
+    <button class="btn icon" id="prevYear" aria-label="Previous year">‹</button>
+    <span id="barYear" aria-live="polite"></span>
+    <button class="btn icon" id="nextYear" aria-label="Next year">›</button>
+  </div>
+  <div class="layouts" role="radiogroup" aria-label="Layout" id="layouts"></div>
+  <div class="bar-actions">
+    <button class="btn" id="openWizard">Set up</button>
+    <button class="btn" id="openPanel" aria-controls="panel" aria-expanded="false">Settings</button>
+    <button class="btn" id="print">Print</button>
+  </div>
+</nav>
+
+<main class="sheet" id="sheet">
+  <span class="reg tl" aria-hidden="true"></span><span class="reg tr" aria-hidden="true"></span>
+  <span class="reg bl" aria-hidden="true"></span><span class="reg br" aria-hidden="true"></span>
+  <header class="sheet-head">
+    <h1 class="year" id="year"></h1>
+    <p class="tagline" id="tagline" contenteditable="plaintext-only" spellcheck="false" aria-label="Headline, click to edit"></p>
+  </header>
+  <div class="rail" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div class="cal-wrap"><div id="cal"></div></div>
+  <section class="legend" aria-label="Categories">
+    <div id="legend"></div>
+    <p class="hint" id="hint" aria-live="polite"></p>
+  </section>
+  <footer class="sheet-foot">
+    <div class="progress" id="progress" aria-hidden="true"></div>
+    <span id="progressText"></span>
+  </footer>
+</main>
+
+<aside class="panel" id="panel" aria-label="Settings" hidden>
+  <div class="panel-head">
+    <h2>Settings</h2>
+    <button class="btn ink" id="closePanel">Close</button>
+  </div>
+
+  <section>
+    <h3>Coming up</h3>
+    <ol class="upcoming" id="upcoming"></ol>
+  </section>
+
+  <section>
+    <h3>Public holidays</h3>
+    <label class="field">Country
+      <select id="country"><option value="">None</option></select>
+    </label>
+    <p class="note" id="holidayStatus">Holidays come from the free Nager.Date service and are added for the year you're viewing.</p>
+  </section>
+
+  <section>
+    <h3>Apple Calendar or Google Calendar</h3>
+    <p class="note">In Calendar on the Mac, choose File › Export › Export, then pick the .ics file here. Each calendar comes in as its own category.</p>
+    <label class="btn ink file">Import .ics file<input type="file" id="icsFile" accept=".ics,text/calendar" hidden></label>
+    <p class="note" id="icsStatus" aria-live="polite"></p>
+  </section>
+
+  <section>
+    <h3>Sync between devices</h3>
+    <p class="note">Your calendar is saved in this browser. To use it on your iPhone and other Macs, sync it through a private GitHub Gist. Make a token at <a href="https://github.com/settings/tokens/new?scopes=gist&description=Year%20in%20a%20page" target="_blank" rel="noopener">github.com</a> with only the "gist" permission, then paste it here on each device.</p>
+    <label class="field">GitHub token
+      <input type="password" id="ghToken" autocomplete="off" placeholder="ghp_…">
+    </label>
+    <div class="row">
+      <button class="btn ink" id="syncConnect">Connect</button>
+      <button class="btn ink" id="syncNow" hidden>Sync now</button>
+      <button class="btn ink" id="syncOff" hidden>Disconnect</button>
+    </div>
+    <p class="note" id="syncStatus" aria-live="polite"></p>
+  </section>
+
+  <section>
+    <h3>Your data</h3>
+    <div class="row">
+      <button class="btn ink" id="exportData">Export file</button>
+      <label class="btn ink file">Import file<input type="file" id="importData" accept=".json,application/json" hidden></label>
+      <button class="btn ink danger" id="eraseData">Erase everything</button>
+    </div>
+  </section>
+</aside>
+
+<dialog id="dayDlg" aria-labelledby="dayTitle">
+  <form method="dialog" class="dlg">
+    <h2 id="dayTitle"></h2>
+    <ul class="day-marks" id="dayMarks"></ul>
+    <div class="row">
+      <select id="dayNewCat" aria-label="Category"></select>
+      <button type="button" class="btn ink" id="dayAdd">Add landmark</button>
+    </div>
+    <div class="row end"><button class="btn solid">Done</button></div>
+  </form>
+</dialog>
+
+<dialog id="catDlg" aria-labelledby="catTitle">
+  <form method="dialog" class="dlg" id="catForm">
+    <h2 id="catTitle">Category</h2>
+    <label class="field">Name <input id="catName" required maxlength="30"></label>
+    <fieldset class="field"><legend>Colour</legend>
+      <div class="swatches" id="catSwatches"></div>
+      <input type="color" id="catColor" aria-label="Custom colour">
+    </fieldset>
+    <fieldset class="field"><legend>How days look</legend>
+      <div class="styles" id="catStyles"></div>
+    </fieldset>
+    <label class="check"><input type="checkbox" id="catHidden"> Hide from the calendar</label>
+    <div class="row between">
+      <button type="button" class="btn ink danger" id="catDelete">Delete category</button>
+      <span class="row"><button type="button" class="btn ink" value="cancel" id="catCancel">Cancel</button><button class="btn solid" id="catSave">Save</button></span>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="wizard" aria-labelledby="wizTitle">
+  <form method="dialog" class="dlg wide" id="wizForm">
+    <div id="wizAsk">
+      <h2 id="wizTitle">What's this year for?</h2>
+      <p class="note">Answer two questions and get a suggested set of colours, a layout and landmarks. You choose what to keep.</p>
+      <fieldset class="field"><legend>Pick everything that fits</legend>
+        <div class="chips" id="wizUses"></div>
+      </fieldset>
+      <label class="field">Tell me about your year
+        <textarea id="wizAbout" rows="4" placeholder="Launching an app: design in January and February, build March to June, beta in July. Running three times a week. Mum's birthday 14 May."></textarea>
+      </label>
+      <label class="field">Country for public holidays
+        <select id="wizCountry"><option value="">None</option></select>
+      </label>
+      <p class="note">Dates in your notes become landmarks, like "Build March to June", "Demo day 3 June" or "Mum's birthday 14 May". Habits like "Running three times a week" get their own colour.</p>
+      <div class="row between">
+        <button type="button" class="btn ink" id="wizSkip">Skip</button>
+        <button type="button" class="btn solid" id="wizGo">Suggest a setup</button>
+      </div>
+    </div>
+    <div id="wizResult" hidden>
+      <h2>Here's a setup</h2>
+      <p class="note" id="wizSource"></p>
+      <div id="wizPicks"></div>
+      <div class="row between">
+        <button type="button" class="btn ink" id="wizBack">Back</button>
+        <button type="button" class="btn solid" id="wizApply">Use selected</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "Year in a page",
+  "short_name": "Year",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#C9372C",
+  "theme_color": "#C9372C",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
