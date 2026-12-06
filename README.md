@@ -26,7 +26,6 @@ Push this folder to a repo, then in the repo's Settings › Pages pick "Deploy f
 | `app.js` | Calendar, painting, dialogs, setup wizard, sync |
 | `lib.js` | Date maths, layouts, .ics reader, notes reader for smart presets (no browser code) |
 | `services.js` | Public holidays, smart presets, GitHub Gist sync |
-| `test.mjs` | Checks for `lib.js`: `node test.mjs` |
 
 ## Services it talks to
 

@@ -1,4 +1,9 @@
+# Local only: prototype, test preview, editor settings
+Prototype.png
 .preview/
 .claude/
 .DS_Store
-Prototype.png
+
+# Developer checks, not needed by the site
+test.mjs
+package.json
