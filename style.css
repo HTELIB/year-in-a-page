@@ -114,7 +114,7 @@ a { color: inherit; }
 .layout-streak { grid-template-columns: 22px repeat(var(--cols), minmax(14px, 1fr)); gap: 3px; min-width: 820px; }
 .layout-streak .d { aspect-ratio: 1; padding: 0; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--hair); font-size: 9px; display: grid; place-items: center; }
 .layout-streak .d .n { opacity: 0; }
-.layout-streak .d:hover .n, .layout-streak .d.first .n { opacity: 1; }
+.layout-streak .d:hover .n { opacity: 1; }
 .layout-streak .d[style*="--fill"] { background-color: var(--fill); }
 .layout-streak .d[style*="--fill"] .n { color: #fff; }
 .layout-streak .d .dots { right: 1px; bottom: 1px; }

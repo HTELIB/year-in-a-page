@@ -100,7 +100,7 @@ function dayButton(date, marks, extraClass = '', extraStyle = '') {
   const today = todayISO();
   const dom = Number(date.slice(8));
   const sub = dec.sub ?? (dom === 1 && data.layout !== 'classic' ? MONTHS[Number(date.slice(5, 7)) - 1] : '');
-  const cls = ['d', extraClass, weekday(date) === 6 && 'sun', date === today && 'today', date < today && 'past', dom === 1 && 'first'].filter(Boolean).join(' ');
+  const cls = ['d', extraClass, weekday(date) >= 5 && 'sun', date === today && 'today', date < today && 'past', dom === 1 && 'first'].filter(Boolean).join(' ');
   const label = parse(date).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }) + (dec.title ? ': ' + dec.title : '');
   return `<button class="${cls}" data-date="${date}" style="${extraStyle};${dec.style}" aria-label="${esc(label)}" title="${esc(dec.title)}">` +
     `<span class="n">${dom}</span>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}` +
@@ -116,7 +116,7 @@ function renderCalendar() {
   if (L === 'classic') {
     cal.className = 'classic';
     cal.innerHTML = MONTHS.map((name, m) => `<section><h3>${name}</h3><div class="mgrid">` +
-      WEEKDAYS.map((w, i) => `<span class="wd${i === 6 ? ' sun' : ''}">${w}</span>`).join('') +
+      WEEKDAYS.map((w, i) => `<span class="wd${i >= 5 ? ' sun' : ''}">${w}</span>`).join('') +
       monthGrid(y, m).map(d => d ? dayButton(d, idx.get(d) || []) : '<span></span>').join('') + `</div></section>`).join('');
     return;
   }
@@ -132,7 +132,7 @@ function renderCalendar() {
   // Labels around the grid
   if (L === 'wall' || L === 'streak') {
     const rows = L === 'wall' ? 14 : 7;
-    for (let r = 0; r < rows; r++) html += `<span class="wd${r % 7 === 6 ? ' sun' : ''}" style="${at(r + 2, 1)}">${WEEKDAYS[r % 7]}</span>`;
+    for (let r = 0; r < rows; r++) html += `<span class="wd${r % 7 >= 5 ? ' sun' : ''}" style="${at(r + 2, 1)}">${WEEKDAYS[r % 7]}</span>`;
     let lastCol = -1;
     for (let m = 0; m < 12; m++) {
       const first = cells.find(c => c.date.slice(5, 7) === String(m + 1).padStart(2, '0'));
@@ -142,7 +142,7 @@ function renderCalendar() {
     }
   }
   if (L === 'ribbon') {
-    for (let r = 0; r < 7; r++) html += `<span class="wd${r === 6 ? ' sun' : ''}" style="${at(1, r + 2)}">${WEEKDAYS[r]}</span>`;
+    for (let r = 0; r < 7; r++) html += `<span class="wd${r >= 5 ? ' sun' : ''}" style="${at(1, r + 2)}">${WEEKDAYS[r]}</span>`;
     for (let m = 0; m < 12; m++) {
       const first = cells.find(c => c.date.slice(5, 7) === String(m + 1).padStart(2, '0'));
       html += `<span class="lbl" style="${at(first.row + 2, 1)}" data-short="${MONTHS[m].slice(0, 3)}"><span>${MONTHS[m]}</span></span>`;
