@@ -1,9 +1,12 @@
-# Local only: prototype, test preview, editor settings
-Prototype.png
-.preview/
-.claude/
-.DS_Store
-
-# Developer checks, not needed by the site
-test.mjs
-package.json
+# Only the files the site needs are published: index.html, style.css, app.js, lib.js,
+# services.js, manifest.webmanifest, icon.svg, icon.png. Everything else stays local.
+*
+!.gitignore
+!index.html
+!style.css
+!app.js
+!lib.js
+!services.js
+!manifest.webmanifest
+!icon.svg
+!icon.png

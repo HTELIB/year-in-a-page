@@ -5,6 +5,8 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ---------- State ----------
+const PALETTE = ['#2F6FDB', '#1F9D55', '#E07A1F', '#D23A2F', '#7A5AF8', '#E0457B', '#0E9AA7', '#B8860B', '#5B6770', '#111111'];
+const STYLE_NAMES = { fill: 'Fill the day', text: 'Colour the number', shade: 'Shade with lines', ring: 'Outline', dot: 'Small dot' };
 // data is cached in this browser and, when signed in, kept in Firestore.
 const STORE = 'yiap-data';
 const thisYear = Number(todayISO().slice(0, 4));
@@ -12,7 +14,30 @@ const fresh = () => ({
   v: 1, updatedAt: 0, year: thisYear, layout: 'wall', tagline: 'Every day the same size.',
   categories: [], marks: [], country: '', setupDone: false,
 });
-let data = { ...fresh(), ...JSON.parse(localStorage.getItem(STORE) || '{}') };
+// Imported files and stored copies are checked before use: these values end up in HTML attributes.
+const COLOR = /^#[0-9a-f]{6}$/i, ID = /^[a-z0-9]{1,20}$/i, DATE = /^\d{4}-\d{2}-\d{2}$/;
+function clean(d) {
+  const base = { ...fresh(), ...d };
+  const categories = (Array.isArray(d.categories) ? d.categories : []).filter(c => c && ID.test(c.id)).map(c => ({
+    id: c.id, name: String(c.name || 'Category').slice(0, 30), hidden: !!c.hidden,
+    color: COLOR.test(c.color) ? c.color : '#5B6770', style: Object.hasOwn(STYLE_NAMES, c.style) ? c.style : 'fill',
+  }));
+  const ids = new Set(categories.map(c => c.id));
+  const marks = (Array.isArray(d.marks) ? d.marks : []).filter(m => m && ID.test(m.id) && ids.has(m.cat) && DATE.test(m.start) && (!m.end || DATE.test(m.end))).map(m => {
+    const out = { ...m, label: String(m.label || '').slice(0, 60) };
+    if (m.amount == null || !Number.isFinite(Number(m.amount))) delete out.amount; else out.amount = Number(m.amount);
+    return out;
+  });
+  return {
+    ...base, categories, marks,
+    year: Number.isInteger(base.year) && base.year > 1900 && base.year < 3000 ? base.year : thisYear,
+    layout: Object.hasOwn(LAYOUTS, base.layout) ? base.layout : 'wall',
+    country: /^[A-Z]{2}$/.test(base.country) ? base.country : '',
+    tagline: String(base.tagline ?? ''),
+  };
+}
+let data;
+try { data = clean(JSON.parse(localStorage.getItem(STORE) || '{}')); } catch { data = fresh(); }
 let brush = null; // category id being painted
 
 function save({ render: r = true, sync = true } = {}) {
@@ -28,8 +53,6 @@ function toast(msg) {
   clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2600);
 }
 
-const PALETTE = ['#2F6FDB', '#1F9D55', '#E07A1F', '#D23A2F', '#7A5AF8', '#E0457B', '#0E9AA7', '#B8860B', '#5B6770', '#111111'];
-const STYLE_NAMES = { fill: 'Fill the day', text: 'Colour the number', shade: 'Shade with lines', ring: 'Outline', dot: 'Small dot' };
 
 function addCategory({ name, color, style }) {
   const existing = data.categories.find(c => c.name.toLowerCase() === name.toLowerCase());
@@ -404,7 +427,7 @@ $('importData').addEventListener('change', async e => {
     const d = JSON.parse(await f.text());
     if (!Array.isArray(d.categories) || !Array.isArray(d.marks)) throw new Error();
     if (!confirm('Replace everything on this calendar with the file?')) return;
-    data = { ...fresh(), ...d, owner: data.owner }; brush = null; save(); toast('Imported');
+    data = { ...clean(d), owner: data.owner }; brush = null; save(); toast('Imported');
   } catch { toast("That file isn't a Year in a page export."); }
   e.target.value = '';
 });
@@ -471,13 +494,13 @@ function queuePush() {
 }
 async function pushNow() {
   if (!user) return;
-  try { await cloudPush(user.uid, data); syncMsg(`Saved to your account at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`); }
-  catch (e) { syncMsg(`Couldn't save to your account: ${e.message}`); }
+  try { await cloudPush(user.uid, data); syncMsg(`Saved to your account at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`); return true; }
+  catch (e) { syncMsg(`Couldn't save to your account: ${e.message}`); return false; }
 }
 // ponytail: last write wins by updatedAt; per-mark merge if two devices edit at once becomes a problem.
 function onRemote(remote) {
   const take = () => {
-    data = { ...fresh(), ...remote }; brush = null;
+    data = clean(remote); brush = null;
     localStorage.setItem(STORE, JSON.stringify(data));
     render();
     if (data.setupDone && $('wizard').open) $('wizard').close();
@@ -520,8 +543,9 @@ $('signIn').addEventListener('click', async () => {
   }
 });
 $('signOut').addEventListener('click', async () => {
-  clearTimeout(pushTimer); await pushNow();
-  await cloudSignOut();
+  clearTimeout(pushTimer);
+  if (!await pushNow() && !confirm("Your latest changes didn't reach your account. Sign out anyway? They'll be lost on this device.")) return;
+  try { await cloudSignOut(); } catch (e) { syncMsg(`Couldn't sign out: ${e.message}`); return; }
   // Signed out = this browser forgets the calendar; it's safe in the account.
   data = fresh(); brush = null; localStorage.removeItem(STORE); render();
   syncMsg('Signed out. Your calendar is saved in your account.');

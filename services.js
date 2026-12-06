@@ -62,7 +62,9 @@ export function presetFor({ uses, about, year }) {
   const tips = ['Pick a category in the legend, then click or drag across days to paint it.'];
   if (notes.habits.length) tips.push(`Click a day with "${notes.habits[0]}" picked to tick it off. The Streak layout shows your run.`);
   if (!notes.marks.length && about) tips.push('I found no dates in your notes. Try "Build March to June" or "Mum\'s birthday 14 May".');
-  return { tagline: p.tagline, layout: p.layout, categories: categories.slice(0, 10), marks, tips };
+  // Keep 10 categories at most, and only the landmarks whose category survived.
+  const kept = categories.slice(0, 10), names = new Set(kept.map(c => c.name));
+  return { tagline: p.tagline, layout: p.layout, categories: kept, marks: marks.filter(m => names.has(m.category)), tips };
 }
 
 // ---------- Cloud sync: Firebase (Google sign-in + Firestore) ----------
